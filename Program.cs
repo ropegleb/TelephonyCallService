@@ -1,6 +1,8 @@
 using TelephonyCallService;
 
 var builder = WebApplication.CreateBuilder(args);
+// The default request log includes the SIP Contact in the /from query string.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 builder.Services.AddSingleton<SessionRepository>();
 builder.Services.AddHostedService<CleanupService>();
 builder.Services.AddEndpointsApiExplorer();
@@ -20,6 +22,16 @@ app.Use(async (context, next) =>
 app.UseRouting();
 app.UseSwagger();
 app.UseSwaggerUI();
+
+app.MapPost("/cdr", CdrEndpoint.Receive)
+    .Produces<CdrEndpoint.Summary>()
+    .Produces(400)
+    .Produces(413)
+    .WithName("PostCdr")
+    .WithTags("CDR");
+
+// AudioCodes treats the configured Remote Web Service path as a prefix.
+app.MapPost("/cdr/{**suffix}", CdrEndpoint.Receive).ExcludeFromDescription();
 
 app.MapPost("/from", async (HttpContext ctx, SessionRepository repo) =>
 {
@@ -47,7 +59,8 @@ app.MapPost("/from", async (HttpContext ctx, SessionRepository repo) =>
     if (xi is null)
         return Results.BadRequest(new { error = "x-i parameter not found in contact header" });
 
-    repo.Save(xi, from ?? string.Empty);
+    var saved = repo.Save(xi, from);
+    app.Logger.LogInformation("Legacy POST /from saved={Saved}", saved);
     return Results.Ok();
 })
 .Accepts<PostFromRequest>("application/json")
@@ -66,6 +79,7 @@ app.MapGet("/from", (string? contact, SessionRepository repo) =>
         return Results.BadRequest(new { error = "x-i parameter not found in contact header" });
 
     var from = repo.GetFrom(xi);
+    app.Logger.LogInformation("GET /from found={Found}", !string.IsNullOrEmpty(from));
     return Results.Ok(new { from = from ?? string.Empty });
 })
 .Produces<object>(200)

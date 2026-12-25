@@ -1,0 +1,9 @@
+.git
+bin
+obj
+data
+*.db*
+output
+tmp
+tools
+tests

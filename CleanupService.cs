@@ -17,7 +17,7 @@ public class CleanupService : BackgroundService
         while (!stoppingToken.IsCancellationRequested)
         {
             await Task.Delay(Interval, stoppingToken);
-            var deleted = _repo.DeleteOlderThan(Interval);
+            var deleted = _repo.DeleteOlderThan(SessionRepository.Retention);
             _logger.LogInformation("Cleanup: removed {Count} stale session(s)", deleted);
         }
     }
